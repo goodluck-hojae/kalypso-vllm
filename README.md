@@ -15,16 +15,17 @@ recomputation and improve query completion time.
 
 ## Installation
 
-Clone the repository and install vLLM from source, Kalypso is built on top of vLLM as a Semantic Query Processing component:
+Kalypso changes only vLLM's Python code, so no compilation is needed: the install reuses the
+prebuilt kernels of vLLM `v0.32.0`.
 
 ```bash
-
-pip install -U pip setuptools wheel ninja cmake packaging
-pip install -r requirements/build/cuda.txt
-pip install -r requirements/common.txt
-
-pip install -e . --no-build-isolation
+pip install -U pip
+VLLM_USE_PRECOMPILED=1 \
+VLLM_PRECOMPILED_WHEEL_COMMIT=5df63a7203cdb9328d824a27b682e77c7b9928be \
+pip install -e .
 ```
+
+Code changes take effect on the next server start; no reinstall is needed.
 
 ## Run vLLM
 
