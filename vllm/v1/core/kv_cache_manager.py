@@ -660,12 +660,23 @@ class KVCacheManager:
 
 
     def unpin_request(self, request_id):
-        blocks = self.coordinator.get_blocks(request_id)
+        for internal_id in self._internal_request_ids(request_id):
+            for group in self.coordinator.get_blocks(internal_id):
+                for blk in group:
+                    blk.pinned = False
+            self.coordinator.free(internal_id)
 
-        for group in blocks:
-            for blk in group:
-                blk.pinned = False
-        self.coordinator.free(request_id)
+    def _internal_request_ids(self, request_id: str) -> list[str]:
+        # Unless VLLM_DISABLE_REQUEST_ID_RANDOMIZATION=1, the engine stores a request
+        # as "<external id>-<8 random chars>" (InputProcessor.assign_request_id).
+        managers = self.coordinator.single_type_managers
+        if any(request_id in m.req_to_blocks for m in managers):
+            return [request_id]
+        prefix = f"{request_id}-"
+        return list({
+            rid for m in managers for rid in m.req_to_blocks
+            if rid.startswith(prefix) and len(rid) == len(prefix) + 8
+        })
 
     def get_pinned_requests(self) -> list[dict[str, int | str]]:
         request_ids = set[str]()
