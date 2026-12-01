@@ -61,6 +61,7 @@ CacheDType = Literal[
 
 MambaDType = Literal["auto", "float32", "float16", "bfloat16"]
 MambaCacheMode = Literal["align", "none"]
+MambaPromptCheckpoint = Literal["all", "requested", "off"]
 PrefixCachingHashAlgo = Literal["sha256", "sha256_cbor", "xxhash", "xxhash_cbor"]
 KVOffloadingBackend = Literal["native", "lmcache"]
 
@@ -200,6 +201,17 @@ class CacheConfig:
     prompt tail. Off by default; only takes effect with `mamba_cache_mode`
     "align", EAGLE on the Mamba group, and a prefix match unit smaller than the
     Mamba block size."""
+    mamba_prompt_checkpoint: MambaPromptCheckpoint = "all"
+    """Which prompts get a Mamba "align" state checkpoint at their tail (the
+    last `prefix_match_unit` boundary before the prompt end), so a later request
+    sharing that prefix resumes from it instead of from the last block boundary:
+
+    - "all": every prompt (default).
+    - "requested": only requests sent with `vllm_xargs={"checkpoint": true}`
+      (Kalypso marks the branch point of a semantic operator this way).
+    - "off": none; states are kept only at Mamba block boundaries.
+
+    Attention prefix caching is unaffected."""
     replayssm_buffer_len: int = Field(default=16, gt=0)
     """ReplaySSM logical history length B for Mamba2. Triton uses B physical
     rows and FlashInfer uses B+T, where T is the target verification length.

@@ -748,6 +748,12 @@ def resolve_dcp_kv_cache_spec(spec: KVCacheSpec, dcp_world_size: int) -> KVCache
     return replace(spec, block_size=block_size)
 
 
+def prompt_checkpoint_enabled(mode: str, request: Request) -> bool:
+    """Whether a prompt's tail Mamba state is check-pointed for reuse
+    (``--mamba-prompt-checkpoint``: "all", "requested" via vllm_xargs, "off")."""
+    return mode == "all" or (mode == "requested" and request.checkpoint)
+
+
 def partial_hash_hits_enabled(
     kv_cache_groups: Sequence[KVCacheGroupSpec],
     hash_block_size: int,

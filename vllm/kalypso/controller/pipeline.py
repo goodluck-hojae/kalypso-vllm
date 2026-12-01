@@ -45,7 +45,7 @@ class SemanticPipeline:
             if estimated_tokens > max_boundary:
                 max_boundary = estimated_tokens
 
-        self.budget = max_boundary * self.bytes_per_token
+        self.budget = KVMemoryManager.get_instance().charge(max_boundary)
         return self.budget
 
 

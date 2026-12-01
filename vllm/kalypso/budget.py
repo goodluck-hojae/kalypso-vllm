@@ -10,9 +10,15 @@ def compute_bytes_per_token(
     model_name: str,
     dtype: torch.dtype = torch.float16,
 ) -> int:
-    cfg = AutoConfig.from_pretrained(model_name)
+    # Multimodal models (e.g. Qwen3.5/3.8) nest the text settings; no-op for text-only models.
+    cfg = AutoConfig.from_pretrained(model_name).get_text_config()
 
-    num_layers = cfg.num_hidden_layers
+    # Hybrid models: only full-attention layers hold per-token KV; linear-attention
+    # (Gated DeltaNet) layers keep a fixed-size state that is not counted here.
+    layer_types = getattr(cfg, "layer_types", None)
+    num_layers = (
+        sum(t == "full_attention" for t in layer_types) if layer_types else cfg.num_hidden_layers
+    )
 
     # GQA / MQA aware
     num_kv_heads = getattr(
@@ -21,7 +27,8 @@ def compute_bytes_per_token(
         cfg.num_attention_heads,
     )
 
-    head_dim = cfg.hidden_size // cfg.num_attention_heads
+    # The config's head_dim wins when set (Qwen3.8: 256 != 5120 // 24).
+    head_dim = getattr(cfg, "head_dim", None) or cfg.hidden_size // cfg.num_attention_heads
 
     dtype_bytes = {
         torch.float16: 2,
@@ -44,11 +51,23 @@ class KVMemoryManager:
     _init_lock = threading.Lock()
     LOG = False
     REBALANCE_LOG = False
-    def __init__(self, model_name, kv_capacity, dtype):
+    def __init__(self, model_name, kv_capacity, dtype, page_tokens=1, state_pages=0, pool_tokens=None,
+                 page_multiplier=1):
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
         self.bytes_per_token = compute_bytes_per_token(model_name, dtype)
+        self.page_multiplier = max(1, int(page_multiplier))
+        # Engine page geometry: a request occupies whole pages of `page_tokens` tokens, plus
+        # `state_pages` extra pages (hybrid models: the pinned tuple's linear-layer state page and
+        # the pages a running downstream request needs on top of the shared prefix), all taken from
+        # the same pool at the same page size. 1 / 0 = plain per-token charging.
+        self.page_tokens = max(1, int(page_tokens))
+        self.state_pages = int(state_pages)
+        # The engine's actual pool (num_gpu_blocks x block_size tokens) is the real capacity;
+        # the raw bytes vLLM had available over-count it when pages carry more than attention KV.
+        if pool_tokens:
+            kv_capacity = min(kv_capacity, int(pool_tokens) * self.bytes_per_token)
 
-        self._capacity = kv_capacity 
+        self._capacity = kv_capacity
         self._global_used = 0
 
         self._stage_capacity = {}
@@ -337,6 +356,15 @@ class KVMemoryManager:
             self._cond.notify_all()
 
 
+    def charge(self, tokens: int) -> int:
+        """Bytes a tuple of `tokens` tokens occupies in the engine's KV pool: `page_multiplier`
+        pages per prompt page (hybrid: attention page + linear-state slot, each with the copy a
+        pinned prefix and its running child keep) plus `state_pages` fixed pages."""
+        if self.page_tokens == 1 and self.state_pages == 0 and self.page_multiplier == 1:
+            return tokens * self.bytes_per_token
+        pages = -(-max(int(tokens), 0) // self.page_tokens)
+        return (self.page_multiplier * pages + self.state_pages) * self.page_tokens * self.bytes_per_token
+
     def token_length(self, text) -> int:
         if type(text) is str:
             return len(self.tokenizer.encode(text, add_special_tokens=False))
@@ -345,11 +373,12 @@ class KVMemoryManager:
             return len(self.tokenizer.encode(prompt, add_special_tokens=False))
 
     @classmethod
-    def init(cls, model_name, kv_capacity, dtype=torch.float16):
+    def init(cls, model_name, kv_capacity, dtype=torch.float16, page_tokens=1, state_pages=0, pool_tokens=None,
+             page_multiplier=1):
         with cls._init_lock:
             if cls._instance is not None:
                 raise RuntimeError("KVMemoryManager already initialized")
-            cls._instance = cls(model_name, kv_capacity, dtype)
+            cls._instance = cls(model_name, kv_capacity, dtype, page_tokens, state_pages, pool_tokens, page_multiplier)
 
     @classmethod
     def get_instance(cls):

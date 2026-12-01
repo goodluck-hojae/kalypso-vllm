@@ -1,5 +1,6 @@
 # execution/vllm_executor.py
 import json
+import os
 import time
 from fastapi import Request
 from vllm.entrypoints.openai.chat_completion.protocol import ChatCompletionRequest
@@ -18,6 +19,18 @@ class VLLMExecutor(LLMExecutor):
 
     UNPIN_FUNCTION = 'unpin_request'
     LOG = False
+    # KALYPSO_CHECKPOINT=on: the pin request (prompt = [system | data], one
+    # token) also asks the engine to check-point the linear-attention (Mamba)
+    # state at its tail (vllm_xargs checkpoint=true; needs
+    # --mamba-prompt-checkpoint requested|all), and is sent as a completion of
+    # the chat template rendered WITHOUT the generation prompt, so it is an
+    # exact prefix of every downstream prompt. KALYPSO_PIN_RAW=1 gives the raw
+    # pin prompt without the checkpoint flag (the "off" arm of the comparison).
+    CHECKPOINT = os.environ.get("KALYPSO_CHECKPOINT", "off").lower() == "on"
+    PIN_RAW = CHECKPOINT or os.environ.get("KALYPSO_PIN_RAW", "0") == "1"
+    # Extra chat-template kwargs for every chat request and for the raw pin
+    # prompt, e.g. '{"enable_thinking": false}' for Qwen3.5/3.8.
+    CHAT_TEMPLATE_KWARGS = json.loads(os.environ.get("KALYPSO_CHAT_TEMPLATE_KWARGS", "null"))
 
     @classmethod
     def _log(cls, message: str):
@@ -31,7 +44,7 @@ class VLLMExecutor(LLMExecutor):
     def __init__(self, model: str):
         self.model = model
 
-    def _build_chat_request(self, message, max_tokens, pin, priority):
+    def _build_chat_request(self, message, max_tokens, pin, priority, checkpoint=False):
         return ChatCompletionRequest(
             model=self.model,
             messages=message,
@@ -42,11 +55,12 @@ class VLLMExecutor(LLMExecutor):
             frequency_penalty=0.5,
             repetition_penalty=1.3,
             priority=priority,
-            vllm_xargs={"pinned": pin},
+            vllm_xargs={"pinned": pin, "checkpoint": checkpoint},
+            chat_template_kwargs=self.CHAT_TEMPLATE_KWARGS,
         )
 
 
-    def _build_request(self, prompt, max_tokens, pin, priority):
+    def _build_request(self, prompt, max_tokens, pin, priority, checkpoint=False):
         return CompletionRequest(
             model=self.model,
             prompt=prompt,
@@ -57,7 +71,19 @@ class VLLMExecutor(LLMExecutor):
             frequency_penalty=0.5,
             repetition_penalty=1.3,
             priority=priority,
-            vllm_xargs={"pinned": pin},
+            vllm_xargs={"pinned": pin, "checkpoint": checkpoint},
+            # The rendered template already carries any BOS; chat requests add none either.
+            add_special_tokens=False,
+        )
+
+    def _render_pin_prompt(self, message) -> str:
+        """The pin request's messages rendered without the generation prompt."""
+        from vllm.kalypso.budget import KVMemoryManager
+        return KVMemoryManager.get_instance().tokenizer.apply_chat_template(
+            message,
+            tokenize=False,
+            add_generation_prompt=False,
+            **(self.CHAT_TEMPLATE_KWARGS or {}),
         )
 
     async def execute(
@@ -68,6 +94,16 @@ class VLLMExecutor(LLMExecutor):
         pin: bool = False,
         priority: int = 0
     ) -> CompletionResult:
+        if pin and self.PIN_RAW and isinstance(prompt, list):
+            # Pin request: raw prefix (no assistant header), optional checkpoint.
+            return await self.complete(
+                raw_request=raw_request,
+                prompt=self._render_pin_prompt(prompt),
+                max_tokens=max_tokens,
+                pin=pin,
+                priority=priority,
+                checkpoint=self.CHECKPOINT,
+            )
         llm_func = self.complete if type(prompt) is str else self.chatcomplete
         return await llm_func(
             raw_request=raw_request,
@@ -84,18 +120,19 @@ class VLLMExecutor(LLMExecutor):
         prompt,
         max_tokens: int,
         pin: bool = False,
-        priority: int = 0
+        priority: int = 0,
+        checkpoint: bool = False,
     ) -> CompletionResult:
         # Import lazily to avoid a cycle while api_server imports Kalypso.
         from vllm.entrypoints.openai.chat_completion.api_router import create_chat_completion
 
-        req = self._build_chat_request(prompt, max_tokens, pin, priority)
+        req = self._build_chat_request(prompt, max_tokens, pin, priority, checkpoint)
         prompt_items = len(prompt) if isinstance(prompt, list) else 1
         self._log(
             "[vllm-exec] "
             f"submit kind=chat "
             f"max_tokens={max_tokens} "
-            f"pin={pin} "
+            f"pin={pin} checkpoint={checkpoint} "
             f"priority={priority} "
             f"prompt_items={prompt_items}"
         )
@@ -146,18 +183,19 @@ class VLLMExecutor(LLMExecutor):
         prompt,
         max_tokens: int,
         pin: bool = False,
-        priority: int = 0
+        priority: int = 0,
+        checkpoint: bool = False,
     ) -> CompletionResult:
         # Import lazily to avoid a cycle while api_server imports Kalypso.
         from vllm.entrypoints.openai.completion.api_router import create_completion
 
-        req = self._build_request(prompt, max_tokens, pin, priority)
+        req = self._build_request(prompt, max_tokens, pin, priority, checkpoint)
         prompt_len = len(prompt) if isinstance(prompt, str) else 1
         self._log(
             "[vllm-exec] "
             f"submit kind=completion "
             f"max_tokens={max_tokens} "
-            f"pin={pin} "
+            f"pin={pin} checkpoint={checkpoint} "
             f"priority={priority} "
             f"prompt_len={prompt_len}"
         )
@@ -179,7 +217,9 @@ class VLLMExecutor(LLMExecutor):
         raw = gen.body.decode("utf-8")
         data = json.loads(raw)
         op_usage.record(data.get("usage"), time.perf_counter() - t0)
-        request_id = data["id"]
+        # The completions endpoint names its engine request "<id>-0" (one prompt item);
+        # pin/unpin must use that engine id, or the pin is never released.
+        request_id = f"{data['id']}-0"
         self._log(
             "[vllm-exec] "
             f"decoded kind=completion "

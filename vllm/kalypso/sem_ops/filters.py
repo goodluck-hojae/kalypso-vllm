@@ -110,10 +110,7 @@ class SemFilter(BaseOp):
             class FilterTask:
                 def __init__(self):
                     self.ctx = ctx
-                    self.budget = (
-                        parent.estimate_tokens(ctx)
-                        * KVMemoryManager.get_instance().bytes_per_token
-                    )
+                    self.budget = KVMemoryManager.get_instance().charge(parent.estimate_tokens(ctx))
 
                 async def __call__(self):
                     passed = await parent._run_single(self.ctx)
@@ -248,10 +245,7 @@ class ICPFilter(BaseOp):
         def build_task(ctx: SemContext):
             class ICPFilterTask:
                 def __init__(self):
-                    self.budget = (
-                        parent.estimate_tokens(ctx)
-                        * KVMemoryManager.get_instance().bytes_per_token
-                    )
+                    self.budget = KVMemoryManager.get_instance().charge(parent.estimate_tokens(ctx))
 
                 async def __call__(self):
                     passed = await parent._run_single(ctx)
@@ -563,10 +557,7 @@ class CascadeOperator(BaseOp):
         def build_task(ctx: SemContext):
             class CascadeTask:
                 def __init__(self):
-                    self.budget = (
-                        parent.estimate_tokens(ctx)
-                        * KVMemoryManager.get_instance().bytes_per_token
-                    )
+                    self.budget = KVMemoryManager.get_instance().charge(parent.estimate_tokens(ctx))
 
                 async def __call__(self):
                     passed = await parent._run_single(ctx)

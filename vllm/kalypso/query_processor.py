@@ -49,11 +49,18 @@ class QueryProcessor:
         budget,
         virtual_pinning: bool = True,
         blocking: bool = False,
+        page_tokens: int = 1,
+        state_pages: int = 0,
+        pool_tokens: int | None = None,
+        page_multiplier: int = 1,
     ):
         self.model_name = model_name
         self.virtual_pinning = virtual_pinning
         self.blocking = blocking
-        KVMemoryManager.init(model_name, budget)
+        KVMemoryManager.init(
+            model_name, budget, page_tokens=page_tokens, state_pages=state_pages, pool_tokens=pool_tokens,
+            page_multiplier=page_multiplier,
+        )
         self.executor = VLLMExecutor(model=model_name)
         self._stuck_monitor_task = None
         self._last_unpin_at = 0.0

@@ -15,6 +15,7 @@ from vllm.v1.core.kv_cache_utils import (
     BlockHashListWithBlockSize,
     BlockHashWithGroupId,
     KVCacheBlock,
+    prompt_checkpoint_enabled,
     resolve_block_hashes,
 )
 from vllm.v1.hisparse.block_pool import SharedEventQueueBlockPool
@@ -1433,6 +1434,8 @@ class MambaManager(SingleTypeKVCacheManager):
         )
         # Mamba checkpoints follow Eagle's global replay boundary.
         self.drop_eagle_checkpoint_block = False
+        # Kalypso: "all" / "requested" / "off" (set by KVCacheManager).
+        self.prompt_checkpoint_mode: str = "all"
         self.cached_blocks_this_step: set[BlockHashWithGroupId] = set()
         if self.mamba_cache_mode == "align":
             # Mapping from request ID to the index of the block
@@ -2032,7 +2035,7 @@ class MambaManager(SingleTypeKVCacheManager):
                     self.cache_hit_alignment_tokens,
                     self.drop_eagle_checkpoint_block,
                 )
-            )
+            ) and prompt_checkpoint_enabled(self.prompt_checkpoint_mode, request)
             is_retained_checkpoint = False
             if checkpoint_position % self.block_size == 0:
                 block_idx = checkpoint_position // self.block_size - 1
@@ -2076,7 +2079,10 @@ class MambaManager(SingleTypeKVCacheManager):
         # to the prompt chunk being computed -- during decode the target is the
         # running state block, mutated in place, which equals what its key
         # promises only after that step's forward.
-        if num_tokens != latest_prompt_hash_boundary and not (
+        if (
+            num_tokens != latest_prompt_hash_boundary
+            or not prompt_checkpoint_enabled(self.prompt_checkpoint_mode, request)
+        ) and not (
             self.shared_prefix_checkpoint
             and num_tokens == request.shared_prefix_boundary
             and request.num_computed_tokens < num_tokens <= request.num_prompt_tokens

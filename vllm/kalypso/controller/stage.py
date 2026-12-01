@@ -142,7 +142,7 @@ class Stage:
             if estimated_tokens > max_boundary:
                 max_boundary = estimated_tokens
 
-        return max_boundary * self.bytes_per_token
+        return KVMemoryManager.get_instance().charge(max_boundary)
 
 
     async def accept(self, task: Task, manager=None) -> int | None:

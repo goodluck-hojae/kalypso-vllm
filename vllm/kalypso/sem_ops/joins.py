@@ -284,10 +284,7 @@ class IndexedSearch(BaseOp):
         def build_task(ctx: SemContext):
             class IndexedSearchTask:
                 def __init__(self):
-                    self.budget = (
-                        parent.estimate_tokens(ctx)
-                        * KVMemoryManager.get_instance().bytes_per_token
-                    )
+                    self.budget = KVMemoryManager.get_instance().charge(parent.estimate_tokens(ctx))
 
                 async def __call__(self):
                     return await parent._run_single(ctx)

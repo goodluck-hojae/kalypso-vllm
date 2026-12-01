@@ -37,7 +37,7 @@ from vllm.v1.core.encoder_cache_manager import (
 )
 from vllm.v1.core.kv_cache_manager import KVCacheBlocks, KVCacheManager
 from vllm.v1.core.kv_cache_metrics import KVCacheMetricsCollector
-from vllm.v1.core.kv_cache_utils import KVCacheBlock
+from vllm.v1.core.kv_cache_utils import KVCacheBlock, prompt_checkpoint_enabled
 from vllm.v1.core.sched.interface import PauseState, SchedulerInterface
 from vllm.v1.core.sched.output import (
     CachedRequestData,
@@ -340,6 +340,7 @@ class Scheduler(SchedulerInterface):
             hash_block_size=hash_block_size,
             metrics_collector=self.kv_metrics_collector,
             watermark=self.scheduler_config.watermark,
+            mamba_prompt_checkpoint=self.cache_config.mamba_prompt_checkpoint,
             enable_mamba_shared_prefix_checkpoint=(
                 self.cache_config.enable_mamba_shared_prefix_checkpoint
             ),
@@ -399,6 +400,8 @@ class Scheduler(SchedulerInterface):
             and self.hash_block_size < self.block_size
             and self.kv_cache_manager.coordinator.enable_partial_hash_hits
         )
+        # Kalypso: which prompts get their tail state check-pointed.
+        self.mamba_prompt_checkpoint = self.cache_config.mamba_prompt_checkpoint
         # Opt-in: also stop at the junction, where an eagle sibling resumes. The
         # manager decides whether it can check-point there (per-group eagle bit,
         # no MTP re-prefill tail); splitting for a stop it would refuse costs a
@@ -520,7 +523,9 @@ class Scheduler(SchedulerInterface):
                 self.hash_block_size,
                 self.use_eagle_block_drop,
             )
-            if self.mamba_partial_cache_hit and not use_internal_checkpoint
+            if self.mamba_partial_cache_hit
+            and not use_internal_checkpoint
+            and prompt_checkpoint_enabled(self.mamba_prompt_checkpoint, request)
             else 0
         )
         junction = request.shared_prefix_boundary

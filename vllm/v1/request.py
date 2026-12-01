@@ -240,6 +240,9 @@ class Request:
         # the scheduler so the connector's request_finished hook runs.
         self.abort_immediately = abort_immediately
         self.pinned = False
+        # Kalypso: check-point the Mamba state at this prompt's tail
+        # (``--mamba-prompt-checkpoint requested``).
+        self.checkpoint = False
 
     @classmethod
     def from_engine_core_request(
@@ -273,6 +276,11 @@ class Request:
                 
         req.pinned = bool(
             request.sampling_params.extra_args.get("pinned", False)
+            if request.sampling_params and request.sampling_params.extra_args
+            else False
+        )
+        req.checkpoint = bool(
+            request.sampling_params.extra_args.get("checkpoint", False)
             if request.sampling_params and request.sampling_params.extra_args
             else False
         )

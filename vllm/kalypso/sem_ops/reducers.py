@@ -123,7 +123,7 @@ class SemAgg(BaseOp):
                 prompt_str = KVMemoryManager.get_instance().apply_chat_template(prompt)
                 prompt_token_len = KVMemoryManager.get_instance().token_length(prompt_str)
 
-                self.budget = (prompt_token_len + parent.max_tokens) * KVMemoryManager.get_instance().bytes_per_token 
+                self.budget = KVMemoryManager.get_instance().charge(prompt_token_len + parent.max_tokens)
 
             async def __call__(self) -> SemContext:
                 return await parent._reduce_chunk(self.chunk)
@@ -224,7 +224,7 @@ class SemTopK(BaseOp):
                 def __init__(self):
                     self.prompt = parent._build_compare_prompt(pivot, other)
                     tokens = KVMemoryManager.get_instance().token_length(self.prompt)
-                    self.budget = tokens * KVMemoryManager.get_instance().bytes_per_token
+                    self.budget = KVMemoryManager.get_instance().charge(tokens)
 
 
                 async def __call__(self):

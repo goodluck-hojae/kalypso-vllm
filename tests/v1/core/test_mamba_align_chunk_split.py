@@ -132,6 +132,7 @@ def _split(
     partial_hit: bool = False,
     num_prefill_checkpoint_blocks: int = 0,
     max_num_scheduled_tokens: int = 16384,
+    mamba_prompt_checkpoint: str = "all",
 ) -> int:
     """Call the real `Scheduler._mamba_block_aligned_split` on a stub self."""
     if use_eagle_block_drop is None:
@@ -145,6 +146,7 @@ def _split(
         # `prefix_match_unit` finer than the block size (#46384).
         mamba_partial_cache_hit=partial_hit,
         mamba_shared_prefix_checkpoint=False,
+        mamba_prompt_checkpoint=mamba_prompt_checkpoint,
         hash_block_size=ATTN_BLOCK_SIZE,
         mamba_has_prefill_checkpoint_blocks=(num_prefill_checkpoint_blocks > 0),
         mamba_prefill_checkpoint_alignment=(
@@ -210,6 +212,35 @@ def test_partial_checkpoint_resume_stops_at_mamba_block_boundary() -> None:
             num_prefill_checkpoint_blocks=1,
         )
         == MAMBA_BLOCK_SIZE - resume_at % MAMBA_BLOCK_SIZE
+    )
+
+
+@pytest.mark.parametrize(
+    ("mode", "requested", "expected"),
+    [
+        ("all", False, 400),  # stop at the prompt-tail checkpoint (3600)
+        ("requested", True, 400),
+        ("requested", False, 402),  # no tail stop: run to the prompt end
+        ("off", True, 402),
+    ],
+)
+def test_prompt_checkpoint_mode_gates_the_tail_split(
+    mode: str, requested: bool, expected: int
+) -> None:
+    # Resume at the last Mamba block boundary so the tail checkpoint (3600) is
+    # the only candidate stop before the prompt end (3602).
+    (request,) = create_requests(1, num_tokens=3602, block_size=ATTN_BLOCK_SIZE)
+    request.num_computed_tokens = 3200
+    request.checkpoint = requested
+    assert (
+        _split(
+            request,
+            402,
+            use_eagle=False,
+            partial_hit=True,
+            mamba_prompt_checkpoint=mode,
+        )
+        == expected
     )
 
 
