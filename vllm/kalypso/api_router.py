@@ -10,11 +10,15 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import State
 
 from vllm.engine.protocol import EngineClient
-from vllm.kalypso import interface, query, query_processor
-from vllm.kalypso.pin_registry import PinnedRequestRegistry
+from kalypso import check_engine_api, interface, query, query_processor
+from kalypso.pin_registry import PinnedRequestRegistry
+from vllm.kalypso.executor import VLLMExecutor
 from vllm.logger import init_logger
 
 logger = init_logger(__name__)
+
+# Version of kalypso/engine.py (root repo) this adapter implements.
+ENGINE_API = 1
 
 router = APIRouter()
 
@@ -216,6 +220,7 @@ def attach_router(app: FastAPI):
 
 async def init_kalypso_state(engine_client: EngineClient, state: State) -> None:
     # when init, query processor initiated
+    check_engine_api(ENGINE_API)
     logger.info(
         "Starting Semantic Query processor"
     )
@@ -264,7 +269,8 @@ async def init_kalypso_state(engine_client: EngineClient, state: State) -> None:
 
     # Query processor currently doesn't reflect other requests' budget usage
     state.query_processor = query_processor.QueryProcessor(
-        model_name=model_name, budget=budget, page_tokens=page_tokens, state_pages=state_pages,
+        model_name=model_name, budget=budget, executor=VLLMExecutor(model=model_name),
+        page_tokens=page_tokens, state_pages=state_pages,
         pool_tokens=pool_tokens, page_multiplier=page_multiplier,
     )
     state.query_processor.start_stuck_monitor(engine_client)

@@ -5,10 +5,10 @@ import time
 from fastapi import Request
 from vllm.entrypoints.openai.chat_completion.protocol import ChatCompletionRequest
 from vllm.entrypoints.openai.completion.protocol import CompletionRequest
-from vllm.kalypso.pin_registry import PinnedRequestRegistry
-from vllm.kalypso import op_usage
+from kalypso import op_usage
+from kalypso.pin_registry import PinnedRequestRegistry
 
-from .executor import LLMExecutor, CompletionResult
+from kalypso.execution.executor import LLMExecutor, CompletionResult
 
 
 class ClientDisconnectedError(RuntimeError):
@@ -78,7 +78,7 @@ class VLLMExecutor(LLMExecutor):
 
     def _render_pin_prompt(self, message) -> str:
         """The pin request's messages rendered without the generation prompt."""
-        from vllm.kalypso.budget import KVMemoryManager
+        from kalypso.budget import KVMemoryManager
         return KVMemoryManager.get_instance().tokenizer.apply_chat_template(
             message,
             tokenize=False,

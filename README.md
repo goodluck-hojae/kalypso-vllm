@@ -6,8 +6,9 @@
 
 
 
-This repository is built on top of [vLLM](https://github.com/vllm-project/vllm) [`v0.32.0`](https://github.com/vllm-project/vllm/tree/v0.32.0) with an added semantic
-query processor under [`vllm/kalypso`](./vllm/kalypso).
+This repository is built on top of [vLLM](https://github.com/vllm-project/vllm) [`v0.32.0`](https://github.com/vllm-project/vllm/tree/v0.32.0) and holds Kalypso's
+vLLM adapter under [`vllm/kalypso`](./vllm/kalypso). The engine-independent Kalypso core (the `kalypso` package)
+lives in the [root repository](https://github.com/goodluck-hojae/kalypso), which includes this repository as `engines/vllm`.
 
 [Kalypso](https://en.wikipedia.org/wiki/Calypso_(mythology)) is a relational LLM serving system that executes semantic query plans
 as memory-aware pipelines, reusing KV-cache state across operators to reduce
@@ -24,6 +25,9 @@ pip install -r requirements/build/cuda.txt
 pip install -r requirements/common.txt
 
 pip install -e . --no-build-isolation
+
+# Kalypso core, from the root repository (this repo is its engines/vllm submodule)
+pip install -e ../..
 ```
 
 ## Run vLLM
@@ -52,15 +56,15 @@ For BioDEX, use the default FAISS backend:
 
 ```bash
 
-python vllm/kalypso/icp/vector_service.py
+python -m kalypso.icp.vector_service
 ```
 
 For FEVER, use the ColBERT backend. First build the ColBERT index from
 `wikipedia.tsv` as described in
-[vllm/kalypso/icp/README.md](vllm/kalypso/icp/README.md), then start the service:
+[kalypso/icp/README.md](https://github.com/goodluck-hojae/kalypso/blob/modularize/kalypso/icp/README.md), then start the service:
 
 ```bash
-python -m vllm.kalypso.icp.vector_service --port 8082 --backend colbert \
+python -m kalypso.icp.vector_service --port 8082 --backend colbert \
   --colbert-root            /path/to/ColBERT \
   --colbert-experiment-root /path/to/colbert_indexes \
   --colbert-collection      /path/to/colbert_indexes/collections/wikipedia.tsv
@@ -84,7 +88,7 @@ VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve \
 
 ## Benchmark
 
-The example clients live in the benchmark directory[`vllm/kalypso/benchmark`](./vllm/kalypso/benchmark).
+The example clients live in the benchmark directory[`kalypso/benchmark`](https://github.com/goodluck-hojae/kalypso/tree/modularize/kalypso/benchmark) of the root repository.
 
 For detailed information on the experiment setup, please refer to the paper.
 
