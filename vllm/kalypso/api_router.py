@@ -69,7 +69,7 @@ async def init_kalypso_state(engine_client: EngineClient, state: State) -> None:
     # Query processor currently doesn't reflect other requests' budget usage
     state.query_processor = query_processor.QueryProcessor(
         model_name=model_name, budget=budget, engine=VLLMEngine(engine_client, model_name),
-        virtual_pinning=os.environ.get("KALYPSO_VIRTUAL_PINNING", "1") != "0",
+        virtual_pinning=os.environ.get("KALYPSO_VIRTUAL_PINNING", "0") == "1",
         blocking=os.environ.get("KALYPSO_BLOCKING", "0") == "1",
         page_tokens=page_tokens, state_pages=state_pages,
         pool_tokens=pool_tokens, page_multiplier=page_multiplier,

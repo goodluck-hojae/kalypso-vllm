@@ -30,9 +30,8 @@ Code changes take effect on the next server start; no reinstall is needed.
 
 ## Run vLLM
 
-Start the vLLM OpenAI-compatible API server with Llama 3.3 70B, as in the paper. `--scheduling-policy priority`
-is required for Kalypso's operator priorities (vLLM's default FCFS ignores them); the prompt-token-details and
-KV-cache-metrics flags feed Kalypso's per-query stats.
+Start the vLLM OpenAI-compatible API server with Llama 3.3 70B, as in the paper (the prompt-token-details and
+KV-cache-metrics flags feed Kalypso's per-query stats):
 ```bash
 VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve meta-llama/Llama-3.3-70B-Instruct \
   --tensor-parallel-size 4 \
