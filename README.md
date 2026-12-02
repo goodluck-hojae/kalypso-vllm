@@ -1,7 +1,7 @@
 <p align="left">
   <img src="icon.png" alt="Kalypso logo" width="150">
 </p>
-<h1>Kalypso: Relational LLM Serving</h1>
+<h1>Kalypso: Relational LLM Serving (vLLM)</h1>
 
 This repository is built on top of [vLLM](https://github.com/vllm-project/vllm) [`v0.32.0`](https://github.com/vllm-project/vllm/tree/v0.32.0) and holds Kalypso's
 vLLM interface under [`vllm/kalypso`](./vllm/kalypso). The engine-independent Kalypso core (the `kalypso` package)
