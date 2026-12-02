@@ -13,9 +13,6 @@ recomputation and improve query completion time.
 
 ## Installation
 
-Kalypso changes only vLLM's Python code, so no compilation is needed: the install reuses the
-prebuilt kernels of vLLM `v0.32.0`.
-
 ```bash
 pip install -U pip
 VLLM_USE_PRECOMPILED=1 \
@@ -30,16 +27,13 @@ Code changes take effect on the next server start; no reinstall is needed.
 
 ## Run vLLM
 
-Start the vLLM OpenAI-compatible API server with Llama 3.3 70B, as in the paper (the prompt-token-details and
-KV-cache-metrics flags feed Kalypso's per-query stats):
+Start the vLLM OpenAI-compatible API server with Llama 3.3 70B, as in the paper:
 ```bash
 VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve meta-llama/Llama-3.3-70B-Instruct \
   --tensor-parallel-size 4 \
   --gpu-memory-utilization 0.5 \
   --enable-prefix-caching \
   --scheduling-policy priority \
-  --enable-prompt-tokens-details \
-  --kv-cache-metrics --kv-cache-metrics-sample 1.0 \
   --max-model-len 32768 \
   --port 8003
 ```
