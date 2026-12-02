@@ -20,7 +20,7 @@ VLLM_PRECOMPILED_WHEEL_COMMIT=5df63a7203cdb9328d824a27b682e77c7b9928be \
 pip install -e .
 
 # Kalypso core, from the root repository (this repo is its engines/vllm submodule)
-pip install -e ../..
+pip install -e "../..[icp]"
 ```
 
 Code changes take effect on the next server start; no reinstall is needed.
