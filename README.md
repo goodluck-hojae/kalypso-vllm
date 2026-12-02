@@ -78,7 +78,7 @@ python -m kalypso.icp.vector_service
 
 For FEVER, use the ColBERT backend. First build the ColBERT index from
 `wikipedia.tsv` as described in
-[kalypso/icp/README.md](https://github.com/goodluck-hojae/kalypso/blob/modularize/kalypso/icp/README.md), then start the service:
+[kalypso/icp/README.md](https://github.com/goodluck-hojae/kalypso/blob/main/kalypso/icp/README.md), then start the service:
 
 ```bash
 python -m kalypso.icp.vector_service --port 8082 --backend colbert \
@@ -103,7 +103,7 @@ VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve meta-llama/Llama-3.1-8B-Instruct \
 
 ## Benchmark
 
-The example clients live in the benchmark directory [`kalypso/benchmark`](https://github.com/goodluck-hojae/kalypso/tree/modularize/kalypso/benchmark) of the root repository.
+The example clients live in the benchmark directory [`kalypso/benchmark`](https://github.com/goodluck-hojae/kalypso/tree/main/kalypso/benchmark) of the root repository.
 
 For detailed information on the experiment setup, please refer to the paper.
 
