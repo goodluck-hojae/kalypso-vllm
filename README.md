@@ -4,7 +4,7 @@
 <h1>Kalypso: Relational LLM Serving</h1>
 
 This repository is built on top of [vLLM](https://github.com/vllm-project/vllm) [`v0.32.0`](https://github.com/vllm-project/vllm/tree/v0.32.0) and holds Kalypso's
-vLLM adapter under [`vllm/kalypso`](./vllm/kalypso). The engine-independent Kalypso core (the `kalypso` package)
+vLLM interface under [`vllm/kalypso`](./vllm/kalypso). The engine-independent Kalypso core (the `kalypso` package)
 lives in the [root repository](https://github.com/goodluck-hojae/kalypso), which includes this repository as `engines/vllm`.
 
 [Kalypso](https://en.wikipedia.org/wiki/Calypso_(mythology)) is a relational LLM serving system that executes semantic query plans
