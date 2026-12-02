@@ -1,10 +1,7 @@
-
 <p align="left">
   <img src="icon.png" alt="Kalypso logo" width="150">
 </p>
 <h1>Kalypso: Relational LLM Serving</h1>
-
-
 
 This repository is built on top of [vLLM](https://github.com/vllm-project/vllm) [`v0.32.0`](https://github.com/vllm-project/vllm/tree/v0.32.0) and holds Kalypso's
 vLLM adapter under [`vllm/kalypso`](./vllm/kalypso). The engine-independent Kalypso core (the `kalypso` package)
@@ -33,18 +30,38 @@ Code changes take effect on the next server start; no reinstall is needed.
 
 ## Run vLLM
 
-Start the vLLM OpenAI-compatible API server with Llama 3.3 70B:
+Start the vLLM OpenAI-compatible API server with Llama 3.3 70B, as in the paper. `--scheduling-policy priority`
+is required for Kalypso's operator priorities (vLLM's default FCFS ignores them); the prompt-token-details and
+KV-cache-metrics flags feed Kalypso's per-query stats.
 ```bash
-
-VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve \
-  --model meta-llama/Llama-3.3-70B-Instruct \
+VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve meta-llama/Llama-3.3-70B-Instruct \
   --tensor-parallel-size 4 \
-  --gpu-memory-utilization 0.9 \
+  --gpu-memory-utilization 0.5 \
   --enable-prefix-caching \
+  --scheduling-policy priority \
+  --enable-prompt-tokens-details \
+  --kv-cache-metrics --kv-cache-metrics-sample 1.0 \
   --max-model-len 32768 \
   --port 8003
 ```
 
+## Kalypso settings
+
+Paper configurations are selected with environment variables on the server (unset = default Kalypso);
+the server log prints the active ones as `[QueryProcessor] config: ...`.
+
+| Variable | Effect |
+|---|---|
+| `KALYPSO_VIRTUAL_PINNING=0` | explicit KV pinning (default: virtual pinning) |
+| `KALYPSO_NOPRI=1` | no operator priority (every request gets priority -1) |
+| `KALYPSO_NOADM=1` / `=blk` | no memory admission in the pipelined / blocking executor |
+| `KALYPSO_BLOCKING=1` | operator-at-a-time execution by default (clients can also ask per query) |
+| `KALYPSO_RETRY2X=1` | `sem_map` retries with 2x `max_tokens` instead of the 8192 limit (on in all paper runs) |
+| `KALYPSO_TOKBUD=N` | fixed `sem_map` first-attempt `max_tokens` |
+| `KALYPSO_STATIC=f1_f2[_f3]` | fixed per-stage KV memory split |
+| `KALYPSO_CAP=N` | fixed limit on tasks in flight |
+| `KALYPSO_REPPEN=x` | repetition penalty (default 1.3) |
+| `KALYPSO_STATS_DIR=dir` | where per-query stats are written (default `kalypso_stats/`) |
 
 ## Deploy ICP and Cascade Service
 
@@ -53,10 +70,9 @@ running those clients.
 
 #### ICP Service
 
-For BioDEX, use the default FAISS backend:
+Install the service's dependencies with `pip install -e "../..[icp]"`. For BioDEX, use the default FAISS backend:
 
 ```bash
-
 python -m kalypso.icp.vector_service
 ```
 
@@ -77,9 +93,7 @@ Cascade/proxy filtering should use a separate vLLM proxy service.
 For example, run a Llama 8B server and configure benchmark clients with a separate `cascade_api_base` and `cascade_model` explicitly if you use cascade operators.
 
 ```bash
-
-VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve \
-  --model meta-llama/Llama-3.1-8B-Instruct \
+VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve meta-llama/Llama-3.1-8B-Instruct \
   --tensor-parallel-size 1 \
   --gpu-memory-utilization 0.9 \
   --enable-prefix-caching \
@@ -89,7 +103,7 @@ VLLM_ENABLE_V1_MULTIPROCESSING=0 vllm serve \
 
 ## Benchmark
 
-The example clients live in the benchmark directory[`kalypso/benchmark`](https://github.com/goodluck-hojae/kalypso/tree/modularize/kalypso/benchmark) of the root repository.
+The example clients live in the benchmark directory [`kalypso/benchmark`](https://github.com/goodluck-hojae/kalypso/tree/modularize/kalypso/benchmark) of the root repository.
 
 For detailed information on the experiment setup, please refer to the paper.
 
